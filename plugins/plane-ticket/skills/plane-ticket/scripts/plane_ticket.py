@@ -6,7 +6,7 @@
   plane_ticket.py check                                            token, project, Backlog, labels (read-only)
   plane_ticket.py setup-labels                                     create the missing labels
   plane_ticket.py find <word> [<word> ...]                         tickets whose title has these words
-  plane_ticket.py template --type bug|feature|update|chore         print the body to fill in
+  plane_ticket.py template --type bug|feature|update|chore         print the body to fill in (--lang vi: Vietnamese)
   plane_ticket.py create --type bug --area ui --title "..." --body file.md [--priority high] [--dry-run]
 
 Tickets always go to Backlog: a person moves them to Todo. The token is never printed.
@@ -30,14 +30,27 @@ LABELS = {"bug": "#DC2626", "feature": "#16A34A", "update": "#2563EB", "chore": 
           "ui": "#DB2777", "api": "#7C3AED", "db": "#D97706", "infra": "#0891B2"}
 TYPES = ["bug", "feature", "update", "chore"]
 AREAS = ["ui", "api", "db", "infra"]
-DONE = "Tiêu chí hoàn thành"
-SECTIONS = {  # heading -> hint shown in the template
-    "bug": [("Bối cảnh", "ai gặp, ở đâu, ảnh hưởng thế nào"), ("Các bước tái hiện", "1. ..."),
-            ("Thực tế", "điều đang xảy ra"), ("Mong đợi", "điều đúng ra phải xảy ra")],
-    "feature": [("Bối cảnh", "ai cần, vì sao"), ("Yêu cầu", "kết quả mong muốn")],
-    "update": [("Bối cảnh", "ai cần, vì sao"), ("Hiện tại", "đang hoạt động thế nào"),
-               ("Sau khi đổi", "sẽ hoạt động thế nào")],
-    "chore": [("Bối cảnh", "vì sao cần làm"), ("Yêu cầu", "việc cần làm")],
+LANGS = {  # done and out of scope: (heading, hint); per type: heading -> hint shown in the template
+    "en": {
+        "done": ("Acceptance criteria", "something a tester can answer with yes or no"),
+        "out": ("Out of scope", "what must not change, or: None"),
+        "bug": [("Context", "who is affected, where, how badly"), ("Steps to reproduce", "1. ..."),
+                ("Actual", "what happens now"), ("Expected", "what should happen")],
+        "feature": [("Context", "who needs it and why"), ("Requirements", "the result wanted")],
+        "update": [("Context", "who needs it and why"), ("Current behaviour", "how it works today"),
+                   ("New behaviour", "how it should work")],
+        "chore": [("Context", "why it is needed"), ("Requirements", "the work to do")],
+    },
+    "vi": {
+        "done": ("Tiêu chí hoàn thành", "điều kiểm tra được bằng có/không"),
+        "out": ("Ngoài phạm vi", "những gì không làm, hoặc: Không có"),
+        "bug": [("Bối cảnh", "ai gặp, ở đâu, ảnh hưởng thế nào"), ("Các bước tái hiện", "1. ..."),
+                ("Thực tế", "điều đang xảy ra"), ("Mong đợi", "điều đúng ra phải xảy ra")],
+        "feature": [("Bối cảnh", "ai cần, vì sao"), ("Yêu cầu", "kết quả mong muốn")],
+        "update": [("Bối cảnh", "ai cần, vì sao"), ("Hiện tại", "đang hoạt động thế nào"),
+                   ("Sau khi đổi", "sẽ hoạt động thế nào")],
+        "chore": [("Bối cảnh", "vì sao cần làm"), ("Yêu cầu", "việc cần làm")],
+    },
 }
 SECRETS = re.compile(
     r"plane_api_\w{8,}|\bsk-[\w-]{16,}|\bxox[a-z]-[\w-]{10,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bAKIA[0-9A-Z]{16}\b"
@@ -169,9 +182,10 @@ def states(c):
 
 # --- ticket body -------------------------------------------------------------------------------
 
-def template(kind):
-    parts = [f"## {h}\n<{hint}>" for h, hint in SECTIONS[kind]]
-    parts += [f"## {DONE}\n- [ ] <điều kiểm tra được bằng có/không>", "## Ngoài phạm vi\n<những gì không làm, hoặc: Không có>"]
+def template(kind, lang="en"):
+    t = LANGS[lang]
+    parts = [f"## {h}\n<{hint}>" for h, hint in t[kind]]
+    parts += ["## {}\n- [ ] <{}>".format(*t["done"]), "## {}\n<{}>".format(*t["out"])]
     return "\n\n".join(parts) + "\n"
 
 
@@ -191,12 +205,15 @@ def problems(kind, title, body):
             sections[cur] = ""
         elif cur:
             sections[cur] += line + "\n"
-    for h in [h for h, _ in SECTIONS[kind]] + [DONE, "Ngoài phạm vi"]:
+    # headings are all English or all Vietnamese; the text under them may be in any language
+    t = LANGS["vi" if any(h.lower() in sections for h, _ in [*LANGS["vi"][kind], LANGS["vi"]["done"]]) else "en"]
+    done = t["done"][0]
+    for h in [h for h, _ in [*t[kind], t["done"], t["out"]]]:
         if not sections.get(h.lower(), "").strip():
             out.append(f'section "## {h}" is missing or empty')
-    if sections.get(DONE.lower(), "").strip() and not re.search(r"^\s*[-*] \[ \] \S", sections[DONE.lower()], re.M):
-        out.append(f'"{DONE}" needs at least one "- [ ] ..." line')
-    hints = [h for _, h in SECTIONS[kind]] + ["điều kiểm tra được bằng có/không", "những gì không làm, hoặc: Không có"]
+    if sections.get(done.lower(), "").strip() and not re.search(r"^\s*[-*] \[ \] \S", sections[done.lower()], re.M):
+        out.append(f'"{done}" needs at least one "- [ ] ..." line')
+    hints = [h for _, h in [*t[kind], t["done"], t["out"]]]
     if any(f"<{h}>" in body for h in hints):
         out.append("template text in <...> is still there")
     if SECRETS.search(title + "\n" + body):
@@ -318,7 +335,7 @@ def cmd_find(a):
 
 
 def cmd_template(a):
-    print(template(a.type), end="")
+    print(template(a.type, a.lang), end="")
 
 
 def cmd_create(a):
@@ -365,6 +382,7 @@ def main(argv=None):
     p.set_defaults(fn=cmd_find)
     p = sub.add_parser("template")
     p.add_argument("--type", choices=TYPES, required=True)
+    p.add_argument("--lang", choices=list(LANGS), default="en", help="language of the headings")
     p.set_defaults(fn=cmd_template)
     p = sub.add_parser("create")
     p.add_argument("--type", choices=TYPES, required=True)
