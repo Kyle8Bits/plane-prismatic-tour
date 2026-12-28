@@ -80,6 +80,10 @@ class FakePlane:
                 if fake.status != 200:
                     return self.reply(fake.status, {"detail": "nope"})
                 kind = url.path.rstrip("/").split("/")[-1]
+                item = next((x for x in fake.items if kind in (x["id"], x["identifier"])), None)
+                if item:
+                    item.update(body or {})
+                    return self.reply(200, item)
                 if self.command == "POST":
                     if kind == "labels":
                         fake.labels.append({"id": body["name"], "name": body["name"]})
@@ -91,7 +95,7 @@ class FakePlane:
                 more = start + size < len(rows)
                 self.reply(200, {"data": rows[start:start + size], "next": start + size if more else None})
 
-            do_GET = do_POST = handle_any
+            do_GET = do_POST = do_PATCH = handle_any
 
             def log_message(self, *a):
                 pass
@@ -150,6 +154,18 @@ class TestPlaneTicket(unittest.TestCase):
         r = self.create("--start")
         self.assertIn("created DEMO-9 in Todo", r.stdout)
         self.assertEqual([p[2]["state"] for p in self.plane.posts()], ["Todo"])
+
+    def test_start_moves_only_from_backlog(self):
+        self.plane.items = [{"id": "i4", "identifier": "DEMO-4", "name": "Keep the code", "state_id": "s1"}]
+        writes = lambda: [c[:3] for c in self.plane.calls if c[0] != "GET"]
+        self.assertIn("would move DEMO-4", self.run_it("start", "DEMO-4", "--dry-run").stdout)
+        self.assertEqual(self.run_it("start", "../labels").returncode, 1)
+        self.assertEqual(writes(), [])
+        self.assertIn("moved DEMO-4 from Backlog to Todo: Keep the code", self.run_it("start", "demo-4").stdout)
+        self.assertEqual(writes(), [("PATCH", f"/api/v2/workspaces/demo/projects/{PID}/work-items/i4/", {"state_id": "s2"})])
+        again = self.run_it("start", "DEMO-4")
+        self.assertEqual((again.returncode, len(writes())), (3, 1))
+        self.assertIn("is in Todo", again.stderr)
 
     def test_no_other_column_can_be_chosen(self):
         self.assertEqual(self.create("--state", "In Progress").returncode, 2)

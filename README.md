@@ -53,6 +53,7 @@ Area labels (one or more): `ui`, `api`, `db`, `infra`. A bug in the interface is
 
 Tickets go to **Backlog**. A person reads the ticket and moves it to **Todo**; only then may an agent start.
 To skip that step, say so: "create a ticket for ... and start right away". The ticket then goes straight to Todo.
+For a ticket already in Backlog: "move IFM-4 to Todo".
 
 What each column means: [`board.md`](plugins/plane-ticket/skills/plane-ticket/references/board.md).
 

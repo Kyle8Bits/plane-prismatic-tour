@@ -8,9 +8,10 @@
   plane_ticket.py find <word> [<word> ...]                         tickets whose title has these words
   plane_ticket.py template --type bug|feature|update|chore         print the body to fill in (--lang vi: Vietnamese)
   plane_ticket.py create --type bug --area ui --title "..." --body file.md [--priority high] [--start] [--dry-run]
+  plane_ticket.py start PROJ-12 [--dry-run]                        move a ticket from Backlog to Todo
 
-Tickets go to Backlog, where a person reads them and moves them to Todo. --start creates in Todo, so an agent may begin
-at once: only when the person said so. The token is never printed.
+Tickets go to Backlog, where a person reads them and moves them to Todo. create --start and
+start put one in Todo, so an agent may begin at once: only when the person said so. The token is never printed.
 """
 import argparse
 import html
@@ -368,6 +369,23 @@ def cmd_create(a):
     print(f"created {x['identifier']} in {column}: {link(c, x['identifier'])}")
 
 
+def cmd_start(a):
+    c = config()
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", a.ticket):
+        fail("name one ticket, like PROJ-12")
+    x = api("GET", project_path(c, f"work-items/{a.ticket.upper()}/"))
+    names = states(c)
+    now = names.get(x["state_id"], "?")
+    if now.lower() != STATE.lower():
+        fail(f"{x['identifier']} is in {now}, not in {STATE}; nothing was changed", 3)
+    todo = next((i for i, n in names.items() if n.lower() == START.lower()), None)
+    if not todo:
+        fail(f"The board has no column {START}; nothing was changed")
+    if not a.dry_run:
+        api("PATCH", project_path(c, f"work-items/{x['id']}/"), body={"state_id": todo})
+    print(f"{'would move' if a.dry_run else 'moved'} {x['identifier']} from {now} to {START}: {x['name']}  {link(c, x['identifier'])}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -397,6 +415,10 @@ def main(argv=None):
     p.add_argument("--allow-duplicate", action="store_true")
     p.add_argument("--dry-run", action="store_true", help="validate and show, send nothing")
     p.set_defaults(fn=cmd_create)
+    p = sub.add_parser("start")
+    p.add_argument("ticket", help="for example PROJ-12")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=cmd_start)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
 
