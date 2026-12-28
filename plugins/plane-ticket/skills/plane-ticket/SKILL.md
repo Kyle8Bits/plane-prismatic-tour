@@ -1,0 +1,75 @@
+---
+name: plane-ticket
+description: Write and create tickets (work items) on a Plane board in the format the agent workflow expects - one type label (bug, feature, update, chore), area labels (ui, api, db, infra), testable acceptance criteria, always in Backlog. Use this whenever someone wants to create, draft, split or improve a Plane ticket, report a bug or request a feature for later, turn a conversation into tickets, connect a repo to its Plane project, or says "tạo ticket", "viết ticket", "tạo thẻ Plane", "log bug này", "thêm vào backlog".
+---
+
+# Plane ticket
+
+A ticket is the whole brief an agent gets. It must be understandable without this conversation.
+Write tickets in the language the person uses; the section headings stay in Vietnamese because
+the script checks them.
+
+`T` below stands for `python3 "${CLAUDE_SKILL_DIR}/scripts/plane_ticket.py"`. Run it from inside
+the code repo the ticket is about: it finds the Plane project through that repo's `.plane.json`.
+
+## Labels, not title prefixes
+
+Exactly one type:
+
+| Type | When |
+|---|---|
+| `bug` | something behaves differently from what was intended |
+| `feature` | something that does not exist yet |
+| `update` | changes how an existing, working feature behaves |
+| `chore` | refactor, dependencies, configuration; users see no difference |
+
+One or more areas: `ui`, `api`, `db`, `infra`. UI is an area, not a type: a broken button is
+`bug` + `ui`, a restyled page is `update` + `ui`.
+
+Priority: `urgent` (production is down or data is at risk), `high`, `medium`, `low`, `none`.
+Use `none` when the person did not say; do not guess urgency.
+
+## Steps
+
+1. **Understand.** Read the relevant code if it helps you be specific. Ask the person about missing
+   business rules, in one message. Never invent them; other small gaps you can state as assumptions.
+2. **Look for duplicates:** `T find <keyword> <keyword>`. If a ticket already covers it, show that
+   one instead of creating another.
+3. **Split.** One ticket is one result that can be reviewed and released alone. If the title needs
+   "và"/"and", it is probably two tickets.
+4. **Write the body.** `T template --type bug` prints the sections for that type. Save the filled
+   body in a temporary file outside the repo.
+5. **Check:** `T create --type bug --area ui --title "..." --body <file> --dry-run`
+6. **Create:** the same command without `--dry-run`. Do this when the person asked for the ticket.
+   If the ticket was your own idea, show the draft and ask first.
+7. **Report** the identifier and link, and that it waits in Backlog.
+
+## Writing well
+
+- **Title:** the concrete result or symptom, no prefix, no final full stop.
+  Good: "Nút Lưu không phản hồi khi form thiếu email". Bad: "[BUG] Sửa form".
+- **Tiêu chí hoàn thành:** each `- [ ]` line can be answered yes or no by someone testing it.
+  Good: "Bỏ trống email rồi bấm Lưu thì hiện lỗi dưới ô email". Bad: "Form hoạt động tốt".
+- **Ngoài phạm vi:** name the nearby things that must not change. Write "Không có" if there are none.
+- Point to code as `path/to/file.py`, not line numbers: they move before the work starts.
+- Never include passwords, tokens or real customer data. Name the key or use fake data.
+
+## Backlog only
+
+The script always creates in Backlog and has no option to change that. Moving a ticket to **Todo**
+tells an agent to start working, so a person does it after reading the ticket. Do not move tickets
+to Todo by another route, even when asked to "just start": tell the person to drag the card.
+
+## Setup
+
+1. **Token, once per machine, by the person.** Plane → Profile Settings → Personal Access Tokens.
+   Never ask for the value in chat. It is read from the first of these that is set:
+   - `PLANE_API_TOKEN` in the environment
+   - a `PLANE_API_TOKEN=` line in `~/.config/ai-workflow/credentials` (chmod 600)
+   - macOS keychain: `security add-generic-password -U -a "$USER" -s plane-api-token -w`
+2. **Repo, once:** `T init --workspace <slug> --project <IDENTIFIER>` writes `.plane.json`. It holds
+   no secret; commit it so every session uses the same project.
+3. **Labels, once per Plane project:** `T check` lists what is missing, `T setup-labels` creates it.
+   This changes the shared board, so ask the person first.
+
+Self-hosted Plane: set `PLANE_API_URL` and `PLANE_WEB_URL` in the environment.

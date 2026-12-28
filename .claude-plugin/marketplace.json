@@ -1,0 +1,12 @@
+{
+  "name": "plane-prismatic-tour",
+  "description": "Plane skills for the Iconic Spark agent workflow",
+  "owner": { "name": "Kyle8Bits" },
+  "plugins": [
+    {
+      "name": "plane-ticket",
+      "source": "./plugins/plane-ticket",
+      "description": "Write clear, labelled Plane tickets that an agent can pick up"
+    }
+  ]
+}
