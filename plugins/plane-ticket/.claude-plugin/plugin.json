@@ -1,5 +1,20 @@
 {
   "name": "plane-ticket",
   "description": "Write clear, labelled Plane tickets that an agent can pick up",
-  "author": { "name": "Kyle8Bits" }
+  "author": { "name": "Kyle8Bits" },
+  "userConfig": {
+    "workspace": {
+      "type": "string",
+      "title": "Plane workspace slug",
+      "description": "The <slug> in app.plane.so/<slug>/",
+      "required": true
+    },
+    "plane_token": {
+      "type": "string",
+      "title": "Plane personal access token",
+      "description": "Your own token: Plane > Profile Settings > Personal Access Tokens. Stored in the system credential store, never in the repo.",
+      "sensitive": true,
+      "required": true
+    }
+  }
 }

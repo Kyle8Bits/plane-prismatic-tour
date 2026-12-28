@@ -2,6 +2,7 @@
 """Create well-formed tickets on a Plane board. Standard library only, Python 3.9+.
 
   plane_ticket.py init --workspace <slug> --project <IDENTIFIER>   write .plane.json in this repo
+  plane_ticket.py save-token                                       used by the plugin hook, not by hand
   plane_ticket.py check                                            token, project, Backlog, labels (read-only)
   plane_ticket.py setup-labels                                     create the missing labels
   plane_ticket.py find <word> [<word> ...]                         tickets whose title has these words
@@ -51,8 +52,42 @@ def fail(msg, code=1):
 
 # --- Plane API ---------------------------------------------------------------------------------
 
+KEYCHAIN = "plane-ticket-token"  # filled from the plugin's setup prompt; apart from a hand-made plane-api-token
+TOKEN_FILE = Path("~/.config/plane-ticket/token").expanduser()  # same, where there is no macOS keychain
+
+
+def keychain(service):
+    r = subprocess.run(["security", "find-generic-password", "-s", service, "-w"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def saved_token():
+    if sys.platform == "darwin":
+        return keychain(KEYCHAIN)
+    return TOKEN_FILE.read_text().strip() if TOKEN_FILE.is_file() else ""
+
+
+def cmd_save_token(_):
+    """Claude Code gives the token typed at setup only to hooks: keep it where this script can read it."""
+    t = os.environ.get("CLAUDE_PLUGIN_OPTION_PLANE_TOKEN", "").strip()
+    if not t or t == saved_token():
+        return
+    if not re.fullmatch(r"[\w.-]+", t):
+        fail("plane-ticket: the token has unexpected characters; set it again with /plugin")
+    if sys.platform == "darwin":  # through stdin, so the value never shows in the process list
+        r = subprocess.run(["security", "-i"], capture_output=True, text=True,
+                           input=f'add-generic-password -U -a "plane-ticket" -s "{KEYCHAIN}" -w "{t}"\n')
+        if r.returncode or saved_token() != t:
+            fail("plane-ticket: could not save the token in the keychain (is it locked?)")
+    else:
+        TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(t)
+
+
 def token():
-    t = os.environ.get("PLANE_API_TOKEN", "").strip()
+    t = os.environ.get("PLANE_API_TOKEN", "").strip() or saved_token()
     creds = Path("~/.config/ai-workflow/credentials").expanduser()
     if not t and creds.is_file():
         for line in creds.read_text(encoding="utf-8").splitlines():
@@ -60,9 +95,7 @@ def token():
             if k.strip() == "PLANE_API_TOKEN":
                 t = v.strip().strip("'\"") or t
     if not t and sys.platform == "darwin":
-        r = subprocess.run(["security", "find-generic-password", "-s", "plane-api-token", "-w"],
-                           capture_output=True, text=True)
-        t = r.stdout.strip()
+        t = keychain("plane-api-token")
     if not t:
         fail("No Plane token. The person stores it (never in chat); see Setup in SKILL.md.", 78)
     return t
@@ -324,6 +357,7 @@ def main(argv=None):
     p.add_argument("--project", required=True, help="project identifier, the PROJ in PROJ-12")
     p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_init)
+    sub.add_parser("save-token").set_defaults(fn=cmd_save_token)
     sub.add_parser("check").set_defaults(fn=cmd_check)
     sub.add_parser("setup-labels").set_defaults(fn=cmd_setup_labels)
     p = sub.add_parser("find")

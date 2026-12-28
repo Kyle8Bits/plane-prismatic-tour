@@ -98,8 +98,8 @@ class TestPlaneTicket(unittest.TestCase):
         self.body = self.tmp / "body.md"
         self.body.write_text(BUG, encoding="utf-8")
 
-    def run_it(self, *args, cwd=None):
-        r = subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], cwd=cwd or self.tmp, env=self.env,
+    def run_it(self, *args, cwd=None, env=None):
+        r = subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], cwd=cwd or self.tmp, env={**self.env, **(env or {})},
                            capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertNotIn("tok-value", r.stdout + r.stderr)
         self.assertNotIn("Traceback", r.stderr)
@@ -204,6 +204,38 @@ class TestPlaneTicket(unittest.TestCase):
         self.assertTrue(self.plane.calls, "still talks to the address from the environment")
         (self.tmp / ".plane.json").write_text(json.dumps({"workspace": "../../x", "project_id": PID}))
         self.assertIn("not valid", self.run_it("check").stderr)
+
+    def test_token_typed_at_setup_reaches_the_script(self):
+        # stands in for the macOS keychain; elsewhere the script uses a file under the fake HOME
+        fake = self.tmp / "bin" / "security"
+        fake.parent.mkdir()
+        fake.write_text(f"""#!{sys.executable}
+import re, sys
+from pathlib import Path
+store = Path({str(self.tmp / 'keychain')!r})
+if sys.argv[1] == "-i":
+    service, value = re.search(r'-s "(.+?)" -w "(.+?)"', sys.stdin.read()).groups()
+    store.write_text(service + " " + value)
+elif store.exists() and store.read_text().split()[0] == sys.argv[3]:
+    print(store.read_text().split()[1])
+else:
+    sys.exit(44)
+""")
+        fake.chmod(0o755)
+        del self.env["PLANE_API_TOKEN"]
+        self.env["PATH"] = f"{fake.parent}:{self.env['PATH']}"
+        self.assertEqual(self.run_it("check").returncode, 78, "no token yet")
+        self.assertEqual(self.run_it("save-token").returncode, 0, "nothing typed: stays quiet")
+        for typed in ("tok-value", "tok-value-2"):
+            r = self.run_it("save-token", env={"CLAUDE_PLUGIN_OPTION_PLANE_TOKEN": typed})
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+            self.run_it("check")
+            self.assertEqual(self.plane.calls[-1][3], typed)
+        r = self.run_it("save-token", env={"CLAUDE_PLUGIN_OPTION_PLANE_TOKEN": 'x" -s other'})
+        self.assertEqual(r.returncode, 1)
+        saved = self.tmp / ".config/plane-ticket/token"
+        if saved.exists():
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
 
     def test_api_errors_are_readable(self):
         for status, text in ((401, "token wrong"), (404, "wrong workspace"), (302, "HTTP 302")):
