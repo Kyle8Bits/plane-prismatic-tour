@@ -144,8 +144,15 @@ class TestPlaneTicket(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.plane.calls, [])
 
-    def test_no_way_to_choose_the_column(self):
-        self.assertEqual(self.create("--state", "Todo").returncode, 2)
+    def test_start_creates_in_todo(self):
+        self.assertIn("DEMO, Todo", self.create("--start", "--dry-run").stdout)
+        self.assertEqual(self.plane.calls, [])
+        r = self.create("--start")
+        self.assertIn("created DEMO-9 in Todo", r.stdout)
+        self.assertEqual([p[2]["state"] for p in self.plane.posts()], ["Todo"])
+
+    def test_no_other_column_can_be_chosen(self):
+        self.assertEqual(self.create("--state", "In Progress").returncode, 2)
 
     def test_bad_tickets_are_refused(self):
         cases = {

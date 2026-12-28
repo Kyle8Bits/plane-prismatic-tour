@@ -7,8 +7,8 @@ have all of them yet: read the board before relying on a column.
 
 | Column | Meaning | Moved by |
 |---|---|---|
-| Backlog | draft, agents ignore it | this skill creates here |
-| Todo | approved: an agent may start | a person |
+| Backlog | draft, agents ignore it | this skill creates here by default |
+| Todo | approved: an agent may start | a person, or this skill when the person says to start right away |
 | In Queue | picked up, waiting its turn | watcher |
 | In Progress | an agent is working on it | orchestrator |
 | PR | pull request into `uat`, CI and review running | orchestrator |
