@@ -62,14 +62,19 @@ to Todo by another route, even when asked to "just start": tell the person to dr
 
 ## Setup
 
-1. **Token, once per machine, by the person.** Plane → Profile Settings → Personal Access Tokens.
-   Never ask for the value in chat. It is read from the first of these that is set:
-   - `PLANE_API_TOKEN` in the environment
-   - a `PLANE_API_TOKEN=` line in `~/.config/ai-workflow/credentials` (chmod 600)
-   - macOS keychain: `security add-generic-password -U -a "$USER" -s plane-api-token -w`
-2. **Repo, once:** `T init --workspace <slug> --project <IDENTIFIER>` writes `.plane.json`. It holds
-   no secret; commit it so every session uses the same project.
+Configured workspace: `${user_config.workspace}`. What each board column means:
+`references/board.md`.
+
+1. **Workspace and token, once per person and machine.** Claude Code asks for both when the plugin
+   is enabled. To change them, the person opens `/plugin` → plane-ticket → Configure, then starts a
+   new session (the token is picked up at session start). Never ask for the token in chat.
+2. **Repo, once.** Ask which Plane project this repo belongs to, then
+   `T init --workspace ${user_config.workspace} --project <IDENTIFIER>` writes `.plane.json`. It
+   holds no secret; commit it so every session uses the same project. If a repo already has a
+   `.plane.json`, that file decides the workspace.
 3. **Labels, once per Plane project:** `T check` lists what is missing, `T setup-labels` creates it.
    This changes the shared board, so ask the person first.
 
-Self-hosted Plane: set `PLANE_API_URL` and `PLANE_WEB_URL` in the environment.
+Without the plugin prompt (CI, a server), the script also reads the token from `PLANE_API_TOKEN` in the
+environment, a `PLANE_API_TOKEN=` line in `~/.config/ai-workflow/credentials`, or the macOS keychain
+item `plane-api-token`. Self-hosted Plane: set `PLANE_API_URL` and `PLANE_WEB_URL` in the environment.

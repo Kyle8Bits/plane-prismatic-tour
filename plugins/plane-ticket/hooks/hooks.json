@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/skills/plane-ticket/scripts/plane_ticket.py", "save-token"],
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
