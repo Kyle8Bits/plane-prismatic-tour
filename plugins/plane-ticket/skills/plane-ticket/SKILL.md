@@ -6,8 +6,11 @@ description: Write and create tickets (work items) on a Plane board in the forma
 # Plane ticket
 
 A ticket is the whole brief an agent gets. It must be understandable without this conversation.
-Write tickets in the language the person uses; the section headings stay in Vietnamese because
-the script checks them.
+
+**Write tickets in English**, title and body, even when the person speaks another language. Use another
+language only when they ask for it for the ticket. For Vietnamese use `T template --lang vi`; for any other
+language keep the English headings, which the script checks, and write the text under them in that language.
+Quote text from the product (button names, messages) exactly as it appears. Talk to the person in their language.
 
 `T` below stands for `python3 "${CLAUDE_SKILL_DIR}/scripts/plane_ticket.py"`. Run it from inside
 the code repo the ticket is about: it finds the Plane project through that repo's `.plane.json`.
@@ -36,7 +39,7 @@ Use `none` when the person did not say; do not guess urgency.
 2. **Look for duplicates:** `T find <keyword> <keyword>`. If a ticket already covers it, show that
    one instead of creating another.
 3. **Split.** One ticket is one result that can be reviewed and released alone. If the title needs
-   "và"/"and", it is probably two tickets.
+   "and", it is probably two tickets.
 4. **Write the body.** `T template --type bug` prints the sections for that type. Save the filled
    body in a temporary file outside the repo.
 5. **Check:** `T create --type bug --area ui --title "..." --body <file> --dry-run`
@@ -47,10 +50,10 @@ Use `none` when the person did not say; do not guess urgency.
 ## Writing well
 
 - **Title:** the concrete result or symptom, no prefix, no final full stop.
-  Good: "Nút Lưu không phản hồi khi form thiếu email". Bad: "[BUG] Sửa form".
-- **Tiêu chí hoàn thành:** each `- [ ]` line can be answered yes or no by someone testing it.
-  Good: "Bỏ trống email rồi bấm Lưu thì hiện lỗi dưới ô email". Bad: "Form hoạt động tốt".
-- **Ngoài phạm vi:** name the nearby things that must not change. Write "Không có" if there are none.
+  Good: "Save button does nothing when the email is empty". Bad: "[BUG] Fix form".
+- **Acceptance criteria:** each `- [ ]` line can be answered yes or no by someone testing it.
+  Good: "Leaving the email empty and pressing Save shows an error under the email field". Bad: "The form works well".
+- **Out of scope:** name the nearby things that must not change. Write "None" if there are none.
 - Point to code as `path/to/file.py`, not line numbers: they move before the work starts.
 - Never include passwords, tokens or real customer data. Name the key or use fake data.
 

@@ -18,3 +18,5 @@ have all of them yet: read the board before relying on a column.
 | Cancel | dropped | a person |
 
 Branch `main` holds the Done tickets; branch `uat` holds Done + UAT.
+
+A project without UAT has no UAT column: Done then means merged into its integration branch (for example `dev`).

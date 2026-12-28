@@ -13,7 +13,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "plugins/plane-ticket/skills/plane-ticket/scripts/plane_ticket.py"
 PID = "00000000-0000-0000-0000-000000000001"
-BUG = """## Bối cảnh
+BUG = """## Context
+New users & <admin>
+
+## Steps to reproduce
+1. Open the form
+2. Press **Save**
+
+## Actual
+Nothing happens in `form.tsx`
+
+## Expected
+An error shows
+
+## Acceptance criteria
+- [ ] Leaving the email empty shows an error
+
+## Out of scope
+None
+"""
+BUG_VI = """## Bối cảnh
 Người dùng mới & <admin>
 
 ## Các bước tái hiện
@@ -105,7 +124,7 @@ class TestPlaneTicket(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
         return r
 
-    def create(self, *extra, title="Nút Lưu không phản hồi"):
+    def create(self, *extra, title="Save button does nothing"):
         return self.run_it("create", "--type", "bug", "--area", "ui", "--title", title, "--body", self.body, *extra)
 
     def test_create_goes_to_backlog_with_labels(self):
@@ -116,8 +135,8 @@ class TestPlaneTicket(unittest.TestCase):
         self.assertEqual(path, f"/api/v2/workspaces/demo/projects/{PID}/work-items/")
         self.assertEqual(key, "tok-value")
         self.assertEqual((body["state"], body["labels"], body["priority"]), ("Backlog", ["bug", "ui"], "high"))
-        for part in ("&amp; &lt;admin&gt;", "<ol><li>Mở form</li><li>Bấm <strong>Lưu</strong></li></ol>",
-                     "<code>form.tsx</code>", "<ul><li>Bỏ trống email thì hiện lỗi</li></ul>"):
+        for part in ("&amp; &lt;admin&gt;", "<ol><li>Open the form</li><li>Press <strong>Save</strong></li></ol>",
+                     "<code>form.tsx</code>", "<ul><li>Leaving the email empty shows an error</li></ul>"):
             self.assertIn(part, body["description_html"])
 
     def test_dry_run_sends_nothing(self):
@@ -130,10 +149,10 @@ class TestPlaneTicket(unittest.TestCase):
 
     def test_bad_tickets_are_refused(self):
         cases = {
-            "missing or empty": BUG.replace("## Thực tế", "## Khác"),
+            "missing or empty": BUG.replace("## Actual", "## Other"),
             "at least one": BUG.replace("- [ ] ", ""),
             "password, token": BUG + "\npassword: hunter2hunter2\n",
-            "template text": BUG.replace("Hiện lỗi\n", "<điều đúng ra phải xảy ra>\n"),
+            "template text": BUG.replace("An error shows\n", "<what should happen>\n"),
         }
         for expected, text in cases.items():
             with self.subTest(expected):
@@ -143,23 +162,33 @@ class TestPlaneTicket(unittest.TestCase):
                 self.assertIn(expected, r.stderr)
                 self.assertNotIn("hunter2", r.stderr)
         self.body.write_text(BUG, encoding="utf-8")
-        for title in ("[BUG] Nút Lưu", "Bug: Nút Lưu", "", "x" * 256):
+        for title in ("[BUG] Save button", "Bug: Save button", "", "x" * 256):
             with self.subTest(title[:12]):
                 self.assertEqual(self.create(title=title).returncode, 65)
         self.assertEqual(self.plane.calls, [])
 
     def test_every_filled_template_passes(self):
-        for kind in ("bug", "feature", "update", "chore"):
-            with self.subTest(kind):
-                blank = self.run_it("template", "--type", kind).stdout
+        for kind, lang in ((k, l) for k in ("bug", "feature", "update", "chore") for l in ("en", "vi")):
+            with self.subTest(kind=kind, lang=lang):
+                blank = self.run_it("template", "--type", kind, "--lang", lang).stdout
+                if lang == "en":
+                    self.assertEqual(blank, self.run_it("template", "--type", kind).stdout, "English is the default")
+                    self.assertTrue(blank.isascii())
                 self.body.write_text(blank, encoding="utf-8")
                 args = ("create", "--type", kind, "--area", "api", "--title", "T", "--body", self.body, "--dry-run")
                 self.assertEqual(self.run_it(*args).returncode, 65)
                 self.body.write_text(blank.replace("<", "").replace(">", ""), encoding="utf-8")
                 self.assertEqual(self.run_it(*args).returncode, 0)
 
+    def test_vietnamese_ticket(self):
+        self.body.write_text(BUG_VI, encoding="utf-8")
+        self.assertEqual(self.create(title="Nút Lưu không phản hồi").returncode, 0)
+        self.assertIn("<li>Mở form</li>", self.plane.posts()[0][2]["description_html"])
+        self.body.write_text(BUG_VI.replace("## Mong đợi", "## Expected"), encoding="utf-8")
+        self.assertIn("Mong đợi", self.create("--dry-run").stderr, "one language for the headings")
+
     def test_same_title_is_refused(self):
-        self.plane.items = [{"id": "i1", "identifier": "DEMO-3", "name": "nút lưu không phản hồi", "state_id": "s2"}]
+        self.plane.items = [{"id": "i1", "identifier": "DEMO-3", "name": "save button does nothing", "state_id": "s2"}]
         r = self.create()
         self.assertEqual(r.returncode, 1)
         self.assertIn("DEMO-3", r.stderr)
