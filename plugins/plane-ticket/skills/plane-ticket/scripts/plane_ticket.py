@@ -7,9 +7,10 @@
   plane_ticket.py setup-labels                                     create the missing labels
   plane_ticket.py find <word> [<word> ...]                         tickets whose title has these words
   plane_ticket.py template --type bug|feature|update|chore         print the body to fill in (--lang vi: Vietnamese)
-  plane_ticket.py create --type bug --area ui --title "..." --body file.md [--priority high] [--dry-run]
+  plane_ticket.py create --type bug --area ui --title "..." --body file.md [--priority high] [--start] [--dry-run]
 
-Tickets always go to Backlog: a person moves them to Todo. The token is never printed.
+Tickets go to Backlog, where a person reads them and moves them to Todo. --start creates in Todo, so an agent may begin
+at once: only when the person said so. The token is never printed.
 """
 import argparse
 import html
@@ -25,7 +26,7 @@ import urllib.request
 from pathlib import Path
 
 CONFIG = ".plane.json"
-STATE = "Backlog"
+STATE, START = "Backlog", "Todo"
 LABELS = {"bug": "#DC2626", "feature": "#16A34A", "update": "#2563EB", "chore": "#6B7280",
           "ui": "#DB2777", "api": "#7C3AED", "db": "#D97706", "infra": "#0891B2"}
 TYPES = ["bug", "feature", "update", "chore"]
@@ -346,9 +347,10 @@ def cmd_create(a):
     if bad:
         fail("Ticket not created:\n" + "\n".join(f"- {b}" for b in bad), 65)
     labels = [a.type, *dict.fromkeys(a.area)]
+    column = START if a.start else STATE
     c = config()
     if a.dry_run:
-        print(f"would create in {c['workspace']}/{c.get('project', c['project_id'])}, {STATE}\n"
+        print(f"would create in {c['workspace']}/{c.get('project', c['project_id'])}, {column}\n"
               f"title:    {title}\nlabels:   {', '.join(labels)}\npriority: {a.priority}\n\n{body.strip()}")
         return
     missing = [n for n in missing_labels(c) if n in labels]
@@ -359,11 +361,11 @@ def cmd_create(a):
                 if unicodedata.normalize("NFC", x["name"]).strip().lower() == title.lower()]
         if same:
             fail(f"Same title already exists: {link(c, same[0]['identifier'])} (--allow-duplicate to create anyway)")
-    payload = {"name": title, "description_html": to_html(body), "state": STATE, "labels": labels, "priority": a.priority}
+    payload = {"name": title, "description_html": to_html(body), "state": column, "labels": labels, "priority": a.priority}
     if a.parent:
         payload["parent"] = a.parent
     x = api("POST", project_path(c, "work-items/"), body=payload)
-    print(f"created {x['identifier']} in {STATE}: {link(c, x['identifier'])}")
+    print(f"created {x['identifier']} in {column}: {link(c, x['identifier'])}")
 
 
 def main(argv=None):
@@ -391,6 +393,7 @@ def main(argv=None):
     p.add_argument("--body", required=True, help="Markdown file, or - for stdin")
     p.add_argument("--priority", choices=["urgent", "high", "medium", "low", "none"], default="none")
     p.add_argument("--parent", help="identifier of the parent ticket, e.g. PROJ-12")
+    p.add_argument("--start", action="store_true", help=f"create in {START}: an agent may begin at once")
     p.add_argument("--allow-duplicate", action="store_true")
     p.add_argument("--dry-run", action="store_true", help="validate and show, send nothing")
     p.set_defaults(fn=cmd_create)
